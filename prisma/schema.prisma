@@ -1,0 +1,194 @@
+generator client {
+    provider = "prisma-client-js"
+    binaryTargets = ["native", "linux-musl-arm64-openssl-3.0.x"]
+    output = "/home/ubuntu/recrutamento_inteligente_ia/nextjs_space/node_modules/.prisma/client"
+}
+
+datasource db {
+    provider = "postgresql"
+    url      = env("DATABASE_URL")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  password      String?
+  role          UserRole  @default(ADMINISTRATIVO)
+  criado_em     DateTime  @default(now())
+  accounts      Account[]
+  sessions      Session[]
+
+  @@map(name: "users")
+}
+
+enum UserRole {
+  ADMIN
+  ADMINISTRATIVO
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model Vagas {
+  id                String      @id @default(cuid())
+  titulo            String
+  requisitos_basicos String     @db.Text
+  diferenciais      String     @db.Text
+  status            StatusVaga  @default(ABERTA)
+  criado_em         DateTime    @default(now())
+  candidatos        Candidatos[]
+
+  @@map(name: "vagas")
+}
+
+model Candidatos {
+  id                    String          @id @default(cuid())
+  nome                  String
+  email                 String
+  telefone              String
+  data_nascimento       DateTime
+  foto_url              String?         // cloud storage path
+  curriculo_url         String          // cloud storage path for PDF
+  vaga_id               String
+  nota                  Int?            // 1-5 score from AI
+  insight               String?         // AI-generated insight (max 300 chars)
+  perguntas             String[]        // Array of 3 interview questions
+  respostas             String[]        @default([]) // Array of answers from candidate
+  avaliacao_ia          String?         @db.Text // AI evaluation of answers
+  nota_respostas        Int?            // 1-5 score for answers
+  token_resposta        String?         @unique // Unique token for answer link (unique per candidatura)
+  respondido_em         DateTime?       // When candidate answered
+  parecer_entrevista    String?         @db.Text // Parecer da entrevista presencial
+  entrevista_realizada_em DateTime?     // Data da entrevista presencial
+  status                StatusCandidato @default(AGUARDANDO)
+  criado_em             DateTime        @default(now())
+  
+  vaga            Vagas           @relation(fields: [vaga_id], references: [id], onDelete: Cascade)
+
+  @@unique([email, vaga_id]) // Same person can apply to different jobs, but not twice to the same job
+  @@map(name: "candidatos")
+}
+
+enum StatusVaga {
+  ABERTA
+  FECHADA
+}
+
+enum StatusCandidato {
+  AGUARDANDO
+  SELECIONADO_PARA_ENTREVISTA
+}
+
+// CRM - Solicitações de Abertura de Vaga
+model SolicitacaoVaga {
+  id                String              @id @default(cuid())
+  unidade_origem    String              // HCE, HCP, HCPM, etc.
+  unidade_atuacao   String              // HCE, HCP, HCPM, etc.
+  funcao            String
+  setor             String
+  gestao            String
+  pcd               Boolean             @default(false)
+  tipo_contrato     String              // CLT ou PJ
+  motivo            String              @db.Text
+  regime_trabalho   String
+  status            StatusSolicitacao   @default(SOLICITADA)
+  criado_em         DateTime            @default(now())
+  atualizado_em     DateTime            @updatedAt
+  criado_por        String?             // ID do usuário que criou
+  criado_por_nome   String?             // Nome do usuário que criou
+  concluido_em      DateTime?           // Data de conclusão (quando chega em ENVIADO_SESMT)
+  motivo_conclusao  String?             // Motivo de conclusão/desligamento
+  
+  historico         SolicitacaoHistorico[]
+
+  @@map(name: "solicitacoes_vaga")
+}
+
+// Histórico de mudanças de status
+model SolicitacaoHistorico {
+  id              String            @id @default(cuid())
+  solicitacao_id  String
+  status_anterior StatusSolicitacao?
+  status_novo     StatusSolicitacao
+  usuario_id      String?
+  usuario_nome    String?
+  observacao      String?           @db.Text
+  criado_em       DateTime          @default(now())
+  
+  solicitacao     SolicitacaoVaga   @relation(fields: [solicitacao_id], references: [id], onDelete: Cascade)
+
+  @@map(name: "solicitacoes_historico")
+}
+
+enum StatusSolicitacao {
+  SOLICITADA
+  AUTORIZADA
+  EM_TRATATIVA
+  APROVADA
+  ENVIADA_DP
+  ENVIADO_SESMT
+  CANCELADA
+}
+
+// Configurações do CRM
+model ConfigFuncao {
+  id        String   @id @default(cuid())
+  nome      String   @unique
+  ativo     Boolean  @default(true)
+  criado_em DateTime @default(now())
+
+  @@map(name: "config_funcoes")
+}
+
+model ConfigSetor {
+  id        String   @id @default(cuid())
+  nome      String   @unique
+  ativo     Boolean  @default(true)
+  criado_em DateTime @default(now())
+
+  @@map(name: "config_setores")
+}
+
+model ConfigMotivo {
+  id        String   @id @default(cuid())
+  nome      String   @unique
+  ativo     Boolean  @default(true)
+  criado_em DateTime @default(now())
+
+  @@map(name: "config_motivos")
+}
